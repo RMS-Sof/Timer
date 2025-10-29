@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>10-minute Round Countdown</title>
+  <style>
+    :root{
+      --size: 260px;
+      --bg: #0f172a;
+      --accent: #10b981;
+      --danger: #ef4444;
+      --glass: rgba(255,255,255,0.06);
+    }
+    html,body{height:100%;margin:0;font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,'Helvetica Neue',Arial}
+    body{display:flex;align-items:center;justify-content:center;background:linear-gradient(180deg,#071029 0%, #052034 100%);color:#e6eef8}
+
+    .card{width:calc(var(--size) + 40px);padding:22px;border-radius:18px;background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));box-shadow:0 6px 30px rgba(2,6,23,0.6);text-align:center}
+
+    .header-info{margin-bottom:10px;font-size:14px;line-height:1.5;opacity:0.9}
+    .header-info span{display:block;}
+
+    .timer-wrap{position:relative;width:var(--size);height:var(--size);margin:0 auto}
+    svg{transform:rotate(-90deg);width:100%;height:100%;display:block}
+
+    .base-circle{fill:none;stroke:var(--glass);stroke-width:18;}
+    .progress-circle{fill:none;stroke:var(--accent);stroke-width:18;stroke-linecap:round;transition:stroke 300ms linear}
+
+    .time-label{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column}
+    .time-label .mmss{font-size:34px;font-weight:700;letter-spacing:1px}
+    .time-label .sub{font-size:12px;opacity:0.8;margin-top:6px}
+
+    .controls{display:flex;gap:10px;justify-content:center;margin-top:14px}
+    button{background:#0b1220;border:1px solid rgba(255,255,255,0.04);padding:10px 14px;border-radius:10px;color:inherit;cursor:pointer;font-weight:600}
+    button#add{background:linear-gradient(90deg, rgba(16,185,129,0.15), rgba(16,185,129,0.06));border:1px solid rgba(16,185,129,0.22)}
+    button#exit{background:linear-gradient(90deg, rgba(239,68,68,0.06), rgba(239,68,68,0.02));border:1px solid rgba(239,68,68,0.18)}
+
+    .message{margin-top:10px;font-size:13px;opacity:0.9}
+
+    .flash-outline .progress-circle{animation:flashStroke 900ms infinite steps(2);stroke:var(--danger)}
+    @keyframes flashStroke{
+      0%{filter:drop-shadow(0 0 0 rgba(239,68,68,0));}
+      50%{filter:drop-shadow(0 0 18px rgba(239,68,68,0.9));}
+      100%{filter:drop-shadow(0 0 0 rgba(239,68,68,0));}
+    }
+
+    @media (max-width:420px){:root{--size:200px}.time-label .mmss{font-size:28px}}
+  </style>
+</head>
+<body>
+  <div class="card" role="application" aria-label="10 minute round countdown">
+    <div class="header-info">
+      <span id="day"></span>
+      <span id="date"></span>
+      <span id="currentTime"></span>
+    </div>
+
+    <div class="timer-wrap" id="timerWrap">
+      <svg viewBox="0 0 120 120" aria-hidden="true">
+        <circle class="base-circle" cx="60" cy="60" r="48"></circle>
+        <circle class="progress-circle" id="progress" cx="60" cy="60" r="48" stroke-dasharray="301.44" stroke-dashoffset="0"></circle>
+      </svg>
+      <div class="time-label">
+        <div class="mmss" id="display">10:00</div>
+        <div class="sub" id="status">Designed by Rahul Samant</div>
+      </div>
+    </div>
+
+    <div class="controls">
+      <button id="add" title="Add 5 minutes">Add 5 minutes</button>
+      <button id="exit" title="Exit the timer">Exit</button>
+    </div>
+    <div class="message" id="msg"></div>
+  </div>
+
+  <script>
+    const INITIAL_SECONDS = 10 * 60; 
+    const ADD_SECONDS = 5 * 60; 
+
+    const display = document.getElementById('display');
+    const status = document.getElementById('status');
+    const progress = document.getElementById('progress');
+    const timerWrap = document.getElementById('timerWrap');
+    const addBtn = document.getElementById('add');
+    const exitBtn = document.getElementById('exit');
+    const msg = document.getElementById('msg');
+
+    const dayEl = document.getElementById('day');
+    const dateEl = document.getElementById('date');
+    const currentTimeEl = document.getElementById('currentTime');
+
+    const R = 48;
+    const CIRCUMFERENCE = 2 * Math.PI * R; 
+    progress.style.strokeDasharray = CIRCUMFERENCE.toFixed(2);
+
+    let remaining = INITIAL_SECONDS;
+    let total = INITIAL_SECONDS;
+    let timerId = null;
+    let finished = false;
+
+    function formatTime(s){
+      const mm = Math.floor(s/60).toString().padStart(2,'0');
+      const ss = (s%60).toString().padStart(2,'0');
+      return `${mm}:${ss}`;
+    }
+
+    function updateProgress(){
+      const ratio = Math.max(0, remaining / total);
+      const offset = (1 - ratio) * CIRCUMFERENCE;
+      progress.style.strokeDashoffset = offset.toFixed(2);
+      if(!finished){
+        if(ratio <= 0.2) progress.style.stroke = '#f97316';
+        else progress.style.stroke = getComputedStyle(document.documentElement).getPropertyValue('--accent');
+      }
+    }
+
+    function tick(){
+      if(remaining > 0){
+        remaining -= 1;
+        display.textContent = formatTime(remaining);
+        updateProgress();
+      } else {
+        clearInterval(timerId);
+        timerId = null;
+        finished = true;
+        display.textContent = '00:00';
+        status.textContent = 'Time is up';
+        timerWrap.classList.add('flash-outline');
+      }
+    }
+
+    function startTimer(){
+      if(timerId) return;
+      display.textContent = formatTime(remaining);
+      updateProgress();
+      timerId = setInterval(tick, 1000);
+    }
+
+    addBtn.addEventListener('click', ()=>{
+      if(finished){
+        timerWrap.classList.remove('flash-outline');
+        finished = false;
+        status.textContent = 'Extended — counting down';
+      } else {
+        status.textContent = 'Extended — counting down';
+      }
+      remaining += ADD_SECONDS;
+      total = Math.max(total, remaining);
+      display.textContent = formatTime(remaining);
+      updateProgress();
+      startTimer();
+    });
+
+    exitBtn.addEventListener('click', ()=>{
+      if(window.confirm('Exit timer? This will stop and close the window (if allowed).')){
+        clearInterval(timerId);
+        try{ window.close(); }catch(e){
+          status.textContent = 'Exited';
+          msg.textContent = 'Window.close() was blocked by browser; timer stopped.';
+        }
+      }
+    });
+
+    // Real-time clock and date
+    function updateDateTime(){
+      const now = new Date();
+      const optionsDate = { year:'numeric', month:'long', day:'numeric' };
+      const optionsDay = { weekday:'long' };
+      dayEl.textContent = now.toLocaleDateString(undefined, optionsDay);
+      dateEl.textContent = now.toLocaleDateString(undefined, optionsDate);
+      currentTimeEl.textContent = now.toLocaleTimeString();
+    }
+    setInterval(updateDateTime, 1000);
+    updateDateTime();
+
+    display.textContent = formatTime(remaining);
+    updateProgress();
+    startTimer();
+
+    document.addEventListener('keydown', (e)=>{
+      if(e.code === 'Space'){ e.preventDefault(); addBtn.click(); }
+      if(e.key === 'Escape'){ exitBtn.click(); }
+    });
+  </script>
+</body>
+</html>
